@@ -2,18 +2,43 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Navigation } from "swiper/modules";
-import SwiperCore from "swiper";
+import { MdHome } from "react-icons/md";
 import "swiper/css/bundle";
 import ListingItem from "../components/ListingItem";
 import PostCard from "../components/PostCard";
+
+function OfferSlide({ listing }) {
+  const [index, setIndex] = useState(0);
+  const photo = listing.imageUrls?.[index];
+
+  return (
+    <Link to={`/listing/${listing._id}`} className="block h-[500px]">
+      {photo ? (
+        <img
+          key={photo}
+          src={photo}
+          alt={listing.name}
+          onError={() => setIndex(index + 1)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <div className="flex h-full flex-col items-center justify-center gap-3 bg-slate-200 px-14 text-center text-slate-700">
+          <MdHome className="text-6xl text-slate-500" aria-hidden="true" />
+          <h2 className="text-2xl font-bold sm:text-4xl">{listing.name}</h2>
+          <p>{listing.address}</p>
+          <p className="text-sm text-slate-600">Photos unavailable</p>
+          <span className="font-semibold text-blue-800 underline">View property</span>
+        </div>
+      )}
+    </Link>
+  );
+}
 
 export default function Home() {
   const [offerListings, setOfferListings] = useState([]);
   const [saleListings, setSaleListings] = useState([]);
   const [rentListings, setRentListings] = useState([]);
   const [posts, setPosts] = useState([]);
-  SwiperCore.use([Navigation]);
-  // console.log(rentListings);
   useEffect(() => {
     const fetchOfferListings = async () => {
       try {
@@ -43,7 +68,7 @@ export default function Home() {
         const data = await res.json();
         setSaleListings(data);
       } catch (error) {
-        log(error);
+        console.error(error);
       }
     };
     fetchOfferListings();
@@ -78,23 +103,15 @@ export default function Home() {
         </Link>
       </div>
 
-      {/* swiper */}
-      <Swiper navigation>
-        {offerListings &&
-          offerListings.length > 0 &&
-          offerListings.map((listing) => (
-            <SwiperSlide>
-              <div
-                style={{
-                  background: `url(${listing.imageUrls[0]}) center no-repeat`,
-                  backgroundSize: "cover",
-                }}
-                className="h-[500px]"
-                key={listing._id}
-              ></div>
+      {offerListings.length > 0 && (
+        <Swiper modules={[Navigation]} navigation={offerListings.length > 1}>
+          {offerListings.map((listing) => (
+            <SwiperSlide key={listing._id}>
+              <OfferSlide listing={listing} />
             </SwiperSlide>
           ))}
-      </Swiper>
+        </Swiper>
+      )}
       {/* listing results for offer, sale and rent */}
 
       <div className="max-w-6xl mx-auto p-3 flex flex-col gap-8 my-10">

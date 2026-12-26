@@ -1,14 +1,9 @@
+import { displayImage } from "../displayImage";
 import { useSelector } from "react-redux";
-import { useRef, useState, useEffect } from "react";
-import {
-  getDownloadURL,
-  getStorage,
-  ref,
-  uploadBytesResumable,
-} from "firebase/storage";
+import { useRef, useState } from "react";
+import useImageUpload from "../useImageUpload";
 
 import { useDispatch } from "react-redux";
-import { app } from "../firebase";
 import {
   updateUserStart,
   updateUserSuccess,
@@ -17,58 +12,39 @@ import {
   deleteUserStart,
   deleteUserSuccess,
   signOutUserStart,
+  signOutUserSuccess,
+  signOutUserFailure,
 } from "../redux/user/userSlice";
 import { Link } from "react-router-dom";
 export default function DashProfile() {
   const { currentUser, loading, error } = useSelector((state) => state.user);
+  const currentPassword = useRef(null);
   const fileRef = useRef(null);
-  const [file, setFile] = useState(undefined);
-  const [filePerc, setFilePerc] = useState(0);
-  const [fileUploadError, setFileUploadError] = useState(false);
+  const { upload, uploading, imageUploadError } = useImageUpload();
   const [formData, setFormData] = useState({});
   const [showListingsError, setShowListingsError] = useState(false);
-  const [userListings, setUserListings] = useState([]);
+  const [userListings, setUserListings] = useState(null);
   const dispatch = useDispatch();
   const [updateSuccess, setUpdateSuccess] = useState(false);
 
-  useEffect(() => {
-    if (file) {
-      handleFileUpload(file);
-    }
-  }, [file]);
-  const handleFileUpload = (file) => {
-    const storage = getStorage(app);
-    const fileName = new Date().getTime() + file.name;
-    const storageRef = ref(storage, fileName);
-    const uploadTask = uploadBytesResumable(storageRef, file);
-
-    uploadTask.on(
-      "state_shanged",
-      (snapshot) => {
-        const progress =
-          (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-        setFilePerc(Math.round(progress));
-      },
-
-      (error) => {
-        setFileUploadError(true);
-      },
-
-      // getting the download url
-      () => {
-        getDownloadURL(uploadTask.snapshot.ref).then((downloadURL) => {
-          setFormData({ ...formData, avatar: downloadURL });
-        });
-      }
-    );
+  const handleFileUpload = (event) => {
+    setUpdateSuccess(false);
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (file) upload([file], (avatar) => {
+      setFormData((previous) => ({ ...previous, avatar }));
+    });
   };
 
   const handleChange = (e) => {
+    setUpdateSuccess(false);
     setFormData({ ...formData, [e.target.id]: e.target.value });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const form = e.currentTarget;
+    setUpdateSuccess(false);
     try {
       dispatch(updateUserStart());
       const res = await fetch(`/api/user/update/${currentUser._id}`, {
@@ -76,7 +52,7 @@ export default function DashProfile() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, currentPassword: currentPassword.current?.value }),
       });
       const data = await res.json();
       if (data.success === false) {
@@ -85,6 +61,9 @@ export default function DashProfile() {
       }
 
       dispatch(updateUserSuccess(data));
+      setFormData({});
+      if (form.elements.password) form.elements.password.value = "";
+      if (currentPassword.current) currentPassword.current.value = "";
       setUpdateSuccess(true);
     } catch (error) {
       dispatch(updateUserFailure(error.message));
@@ -92,10 +71,14 @@ export default function DashProfile() {
   };
 
   const handleDeleteUser = async () => {
+    if (!window.confirm("Permanently delete your account? This cannot be undone.")) return;
     try {
       dispatch(deleteUserStart());
+      const proof = { currentPassword: currentPassword.current.value };
       const res = await fetch(`/api/user/delete/${currentUser._id}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(proof),
       });
       const data = await res.json();
       if (data.success === false) {
@@ -111,18 +94,16 @@ export default function DashProfile() {
   const handleSignOut = async () => {
     try {
       dispatch(signOutUserStart());
-      const res = await fetch("/api/auth/signout");
+      const res = await fetch("/api/auth/signout", { method: "POST" });
       const data = await res.json();
       if (data.success === false) {
-        dispatch(deleteUserFailure(data.message));
+        dispatch(signOutUserFailure(data.message));
         return;
       }
-      dispatch(deleteUserSuccess(data));
+      dispatch(signOutUserSuccess(data));
     } catch (error) {
-      dispatch(deleteUserFailure(data.message));
+      dispatch(signOutUserFailure(error.message));
     }
-    // window.localStorage.clear();
-    // window.location.href = "./sign-in";
   };
 
   const handleShowListings = async () => {
@@ -142,13 +123,15 @@ export default function DashProfile() {
   };
 
   const handleListingDelete = async (listingId) => {
+    if (!window.confirm("Permanently delete this listing?")) return;
+    setShowListingsError(false);
     try {
       const res = await fetch(`/api/listing/delete/${listingId}`, {
         method: "DELETE",
       });
       const data = await res.json();
       if (data.success === false) {
-        console.log(data.message);
+        setShowListingsError(true);
         return;
       }
 
@@ -156,7 +139,7 @@ export default function DashProfile() {
         prev.filter((listing) => listing._id !== listingId)
       );
     } catch (error) {
-      console.log(error.message);
+      setShowListingsError(true);
     }
   };
   return (
@@ -164,36 +147,30 @@ export default function DashProfile() {
       <h1 className="text-3xl font-semibold text-center my-7">Profile</h1>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <input
-          onChange={(e) => setFile(e.target.files[0])}
+          onChange={handleFileUpload}
           type="file"
           ref={fileRef}
           hidden
-          accecpt="image/*"
+          disabled={uploading}
+          accept="image/jpeg,image/png,image/webp"
         ></input>
         <img
           onClick={() => fileRef.current.click()}
-          src={formData.avatar || currentUser.avatar}
+          src={displayImage(formData.avatar || currentUser.avatar)}
           alt="profile"
           className="rounded-full h-24 w-24 object-cover cursor-pointer self-center mt-2"
         />
         <p className="text-sm self-center">
-          {fileUploadError ? (
-            <span className="text-red-700">
-              Error Image upload (image must be less than 2 mb)
-            </span>
-          ) : filePerc > 0 && filePerc < 100 ? (
-            <span className="text-slate-700">{`Uploading ${filePerc}%`}</span>
-          ) : filePerc === 100 ? (
-            <span className="text-green-700">Image successfully uploaded!</span>
-          ) : (
-            ""
-          )}
+          {uploading ? "Uploading..." : imageUploadError ? (
+            <span className="text-red-700">{imageUploadError}</span>
+          ) : formData.avatar ? "Image uploaded. Click Update to save." : ""}
         </p>
         <input
           type="text"
           placeholder="username"
           className="border p-3 rounded-lg"
           id="username"
+          required
           defaultValue={currentUser.username}
           onChange={handleChange}
         ></input>
@@ -202,20 +179,35 @@ export default function DashProfile() {
           placeholder="email"
           className="border p-3 rounded-lg"
           id="email"
+          required
           defaultValue={currentUser.email}
           onChange={handleChange}
         ></input>
         <input
           type="password"
-          placeholder="password"
+          autoComplete="new-password"
+          placeholder="New password (optional, 12+ characters)"
           className="border p-3 rounded-lg"
           id="password"
+          minLength={12}
           onChange={handleChange}
-        ></input>
+        />
+        <label className="text-sm">
+          Current password required to change your email or password, or delete your account
+          <input
+            ref={currentPassword}
+            type="password"
+            autoComplete="current-password"
+            placeholder="Current password"
+            className="mt-1 w-full border p-3 rounded-lg"
+            id="currentPassword"
+          />
+        </label>
+
 
         <button
           id="update-btn"
-          disabled={loading}
+          disabled={loading || uploading}
           className="bg-slate-700 text-white rounded-lg p-3 uppercase hover:opacity-95 disabled:opacity-80"
         >
           {loading ? "Loading..." : "Update"}
@@ -267,9 +259,10 @@ export default function DashProfile() {
       </button>
 
       <p className="text-red-700 mt-5">
-        {showListingsError ? "Error showing listings" : ""}
+        {showListingsError ? "Could not complete the listing request. Please try again." : ""}
       </p>
 
+      {!showListingsError && userListings?.length === 0 && <p role="status">You have no listings yet.</p>}
       {userListings && userListings.length > 0 && (
         <div className="flex flex-col gap-4">
           <h1 className="text-center mt-7 text-2xl font-semibold">
@@ -303,7 +296,6 @@ export default function DashProfile() {
                 </button>
                 <Link to={`/update-listing/${listing._id}`}>
                   <button
-                    id="edit-lisitng"
                     className="text-green-700 uppercase"
                   >
                     Edit

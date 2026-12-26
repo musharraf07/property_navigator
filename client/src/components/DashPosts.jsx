@@ -1,34 +1,16 @@
-import React from "react";
 import { Modal, Table, Button } from "flowbite-react";
-import { useEffect, useState } from "react";
+import useDashboardRows from "./useDashboardRows";
+import { useState } from "react";
 import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import { HiOutlineExclamationCircle } from "react-icons/hi";
-import { set } from "mongoose";
 
 export default function DashPosts() {
   const { currentUser } = useSelector((state) => state.user);
-  const [userPosts, setUserPosts] = useState([]);
-  console.log(userPosts);
+  const { rows: userPosts, setRows: setUserPosts, loading, error, setError, more, showMore } =
+    useDashboardRows(`/api/post/getposts?userId=${currentUser._id}`, "posts", true);
   const [showModal, setShowModal] = useState(false);
   const [postIdToDelete, setPostIdToDelete] = useState("");
-  useEffect(() => {
-    const fetchPosts = async () => {
-      try {
-        const res = await fetch(`/api/post/getposts?userId=${currentUser._id}`);
-        const data = await res.json();
-        if (res.ok) {
-          setUserPosts(data.posts);
-        }
-      } catch (error) {
-        console.log(error.message);
-      }
-    };
-    if (currentUser.isAdmin) {
-      fetchPosts();
-    }
-  }, [currentUser._id]);
-
   const handleDeletePost = async () => {
     setShowModal(false);
     try {
@@ -38,25 +20,27 @@ export default function DashPosts() {
           method: "DELETE",
         }
       );
-      const data = await res.json();
       if (!res.ok) {
-        console.log(data.message);
+        setError("Could not delete the record. Please try again.");
       } else {
         setUserPosts((prev) =>
           prev.filter((post) => post._id !== postIdToDelete)
         );
       }
     } catch (error) {
-      console.log(error.message);
+      setError("Could not delete the record. Please try again.");
     }
   };
   return (
-    <div className="table-auto overflow-x-scroll md:mx-auto p-3 scrollbar scrollbar-track-slate-100 scrollbar-thumb-slate-300 dark:scrollbar-track-slate-700 dark:scrollbar-thumb-slate-500">
+    <div className="min-w-0 table-auto overflow-x-auto md:mx-auto p-3 scrollbar scrollbar-track-slate-100 scrollbar-thumb-slate-300 dark:scrollbar-track-slate-700 dark:scrollbar-thumb-slate-500">
       <h1 className="text-3xl font-semibold text-center my-7">Post Details</h1>
-      {currentUser.isAdmin && userPosts.length > 0 ? (
+      {error && <p role="alert" className="text-red-700">{error}</p>}
+      {loading ? (
+        <p role="status">Loading...</p>
+      ) : userPosts.length > 0 ? (
         <>
           <Table hoverable className="shadow-md border-collapse">
-            <Table.Head className="bg-gray-700 text-white text-xl">
+            <Table.Head className="bg-gray-700 text-white text-xl [&_th]:bg-gray-700 [&_th]:text-center">
               <Table.HeadCell className="border border-gray-400">
                 Date created
               </Table.HeadCell>
@@ -67,7 +51,7 @@ export default function DashPosts() {
                 Post Category
               </Table.HeadCell>
               <Table.HeadCell className="border border-gray-400">
-                Delete
+                Actions
               </Table.HeadCell>
             </Table.Head>
             {userPosts.map((post) => (
@@ -77,7 +61,7 @@ export default function DashPosts() {
               >
                 <Table.Row className="bg-white dark:border-gray-700 dark:bg-gray-800">
                   <Table.Cell className="border border-gray-400">
-                    {new Date(post.updatedAt).toLocaleDateString()}
+                    {new Date(post.createdAt).toLocaleDateString()}
                   </Table.Cell>
                   <Table.Cell className="border border-gray-400 whitespace-normal">
                     {" "}
@@ -93,6 +77,7 @@ export default function DashPosts() {
                     {post.category}
                   </Table.Cell>
                   <Table.Cell className="border border-gray-400">
+                    <Link className="mr-3 text-blue-800 hover:underline" to={`/update-post/${post._id}`}>Edit</Link>
                     <span
                       onClick={() => {
                         setShowModal(true);
@@ -107,9 +92,14 @@ export default function DashPosts() {
               </Table.Body>
             ))}
           </Table>
+          {more && (
+            <button type="button" onClick={showMore} className="mt-4 text-blue-800 underline">
+              Show more
+            </button>
+          )}
         </>
       ) : (
-        <p>You have no posts yet!</p>
+        !error && <p>You have no posts yet!</p>
       )}
       <Modal
         show={showModal}
@@ -123,11 +113,11 @@ export default function DashPosts() {
           <div className="text-center py-5">
             <HiOutlineExclamationCircle className="h-14 w-14 text-gray-400 dark:text-gray-200 mb-4 mx-auto" />
             <h3 className="mb-5 text-lg bg-gray-700 text-white">
-              Are you sure you want to delete this lisiting?
+              Are you sure you want to delete this post?
             </h3>
             <div className="flex justify-center gap-4">
               <Button color="failure" onClick={handleDeletePost}>
-                Yes, I'm sure
+                Yes, I&apos;m sure
               </Button>
               <Button color="gray" onClick={() => setShowModal(false)}>
                 No, cancel

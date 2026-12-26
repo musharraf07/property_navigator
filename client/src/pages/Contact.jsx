@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 
 export default function ContactUs() {
   const [formData, setFormData] = useState({
@@ -21,6 +21,7 @@ export default function ContactUs() {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setSuccessMessage("");
     try {
       const response = await fetch("/api/user/contactus", {
         method: "POST",
@@ -30,7 +31,8 @@ export default function ContactUs() {
         body: JSON.stringify(formData),
       });
       if (!response.ok) {
-        throw new Error("Failed to send message. Please try again later.");
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.message || "Failed to send message. Please try again later.");
       }
       // Clear form data on successful submission
       setFormData({
@@ -41,7 +43,6 @@ export default function ContactUs() {
       // Set success message
       setSuccessMessage("Message sent successfully!");
     } catch (error) {
-      console.error("Error submitting form:", error);
       setError(error.message);
     } finally {
       setLoading(false);

@@ -2,13 +2,7 @@ import { Alert, Button, FileInput, Select, TextInput } from "flowbite-react";
 import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
 
-import {
-  getDownloadURL,
-  getStorage,
-  ref,
-  uploadBytesResumable,
-} from "firebase/storage";
-import { app } from "../firebase";
+import useImageUpload from "../useImageUpload";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -16,43 +10,13 @@ import { useNavigate } from "react-router-dom";
 
 export default function CreatePost() {
   const [file, setFile] = useState(null);
-  const [imageUploadError, setImageUploadError] = useState(null);
+  const { upload, uploading, imageUploadError } = useImageUpload();
   const [formData, setFormData] = useState({});
   const [publishError, setPublishError] = useState(null);
   const navigate = useNavigate();
-  console.log(formData);
-  const handleUpdloadImage = async () => {
-    try {
-      if (!file) {
-        setImageUploadError("Please select an image");
-        return;
-      }
-      setImageUploadError(null);
-      const storage = getStorage(app);
-      const fileName = new Date().getTime() + "-" + file.name;
-      const storageRef = ref(storage, fileName);
-      const uploadTask = uploadBytesResumable(storageRef, file);
-      uploadTask.on(
-        "state_changed",
-        (snapshot) => {
-          const progress =
-            (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-        },
-        (error) => {
-          setImageUploadError("Image upload failed");
-        },
-        () => {
-          getDownloadURL(uploadTask.snapshot.ref).then((downloadURL) => {
-            setImageUploadError(null);
-            setFormData({ ...formData, image: downloadURL });
-          });
-        }
-      );
-    } catch (error) {
-      setImageUploadError("Image upload failed");
-      console.log(error);
-    }
-  };
+  const handleUploadImage = () => upload([file], (image) => {
+    setFormData((previous) => ({ ...previous, image }));
+  });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -108,17 +72,19 @@ export default function CreatePost() {
         <div className="flex gap-4 items-center justify-between border-4 border-slate-500 border-dotted p-3">
           <FileInput
             type="file"
-            accept="image/*"
+            disabled={uploading}
+            accept="image/jpeg,image/png,image/webp"
             onChange={(e) => setFile(e.target.files[0])}
           />
           <Button
-            onClick={handleUpdloadImage}
+            disabled={uploading}
+            onClick={handleUploadImage}
             type="button"
             size="sm"
             outline
             className="bg-slate-700 text-black rounded-lg p-3 uppercase hover:opacity-95 disabled:opacity-80"
           >
-            Upload Image
+            {uploading ? "Uploading..." : "Upload Image"}
           </Button>
         </div>
         {imageUploadError && <Alert color="failure">{imageUploadError}</Alert>}
@@ -139,6 +105,7 @@ export default function CreatePost() {
           }}
         />
         <Button
+          disabled={uploading}
           type="submit"
           className="bg-slate-700 text-white rounded-lg p-3 uppercase hover:opacity-95 disabled:opacity-80"
         >

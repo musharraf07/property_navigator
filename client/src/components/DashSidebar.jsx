@@ -3,61 +3,53 @@ import { FaPhoneAlt } from "react-icons/fa";
 import { FaSignOutAlt } from "react-icons/fa";
 import {
   HiUser,
-  HiArrowSmRight,
   HiDocumentText,
   HiOutlineUserGroup,
 } from "react-icons/hi";
 
 import {
-  deleteUserFailure,
-  deleteUserSuccess,
+  signOutUserFailure,
+  signOutUserSuccess,
   signOutUserStart,
 } from "../redux/user/userSlice";
-import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 
+import useDashboardTab from "./useDashboardTab";
+
 export default function DashSidebar() {
-  const location = useLocation();
-  const [tab, setTab] = useState("");
+  const tab = useDashboardTab();
   const { currentUser } = useSelector((state) => state.user);
   const dispatch = useDispatch();
-  useEffect(() => {
-    const urlParams = new URLSearchParams(location.search);
-    const tabFromUrl = urlParams.get("tab");
-    if (tabFromUrl) {
-      setTab(tabFromUrl);
-    }
-  }, [location.search]);
-
   const handleSignOut = async () => {
     try {
       dispatch(signOutUserStart());
-      const res = await fetch("/api/auth/signout");
+      const res = await fetch("/api/auth/signout", { method: "POST" });
       const data = await res.json();
       if (data.success === false) {
-        dispatch(deleteUserFailure(data.message));
+        dispatch(signOutUserFailure(data.message));
         return;
       }
-      dispatch(deleteUserSuccess(data));
+      dispatch(signOutUserSuccess(data));
     } catch (error) {
-      dispatch(deleteUserFailure(data.message));
+      dispatch(signOutUserFailure(error.message));
     }
     // window.localStorage.clear();
     // window.location.href = "./sign-in";
   };
 
   return (
-    <Sidebar className="w-full md:w-60 mx-auto">
+    <Sidebar className="w-full md:w-56 mx-auto">
       <Sidebar.Items>
         <Sidebar.ItemGroup className="flex flex-col gap-1">
           <Link to="/dashboard?tab=profile">
             <Sidebar.Item
+              as="div"
               active={tab === "profile"}
               icon={HiUser}
               label={currentUser.isAdmin ? "Admin" : "User"}
               className={`text-slate-600  font-semibold ${
-                tab === "profile" ? "bg-gray-700  text-white" : ""
+                tab === "profile" ? "bg-gray-700 text-white hover:bg-gray-700" : ""
               }`}
             >
               Profile
@@ -70,7 +62,7 @@ export default function DashSidebar() {
                 icon={HiDocumentText}
                 as="div"
                 className={`text-black font-semibold ${
-                  tab === "listings" ? "bg-gray-700 text-white" : ""
+                  tab === "listings" ? "bg-gray-700 text-white hover:bg-gray-700" : ""
                 }`}
               >
                 Property Listings
@@ -84,7 +76,7 @@ export default function DashSidebar() {
                 icon={HiDocumentText}
                 as="div"
                 className={`text-black font-semibold ${
-                  tab === "posts" ? "bg-gray-700 text-white" : ""
+                  tab === "posts" ? "bg-gray-700 text-white hover:bg-gray-700" : ""
                 }`}
               >
                 Posts
@@ -98,7 +90,7 @@ export default function DashSidebar() {
                 icon={HiOutlineUserGroup}
                 as="div"
                 className={`text-black font-semibold ${
-                  tab === "users" ? "bg-gray-700 text-white" : ""
+                  tab === "users" ? "bg-gray-700 text-white hover:bg-gray-700" : ""
                 }`}
               >
                 Users
@@ -112,7 +104,7 @@ export default function DashSidebar() {
                 icon={FaPhoneAlt} // Changed icon to FaPhoneAlt
                 as="div"
                 className={`text-black font-semibold ${
-                  tab === "contactdetails" ? "bg-gray-700 text-white" : ""
+                  tab === "contactdetails" ? "bg-gray-700 text-white hover:bg-gray-700" : ""
                 }`}
               >
                 Contact Details

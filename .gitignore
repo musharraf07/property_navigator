@@ -1,2 +1,15 @@
 node_modules
 .env
+.env.*
+!.env.example
+.local/
+client/dist/
+
+# Generated QA runs and screenshots
+/QA-Reports/evidence/
+/QA-Reports/retest/
+/QA-Reports/*.csv
+/QA-Reports/Automation_Report.html
+/QA-Reports/Test_Execution_Summary.md
+/QA-Reports/execution.json
+/QA-Reports/isolation.txt

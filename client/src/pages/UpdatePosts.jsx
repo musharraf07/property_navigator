@@ -1,13 +1,9 @@
+import { displayImage } from "../displayImage";
+import DOMPurify from "dompurify";
 import { Alert, Button, FileInput, Select, TextInput } from "flowbite-react";
 import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
-import {
-  getDownloadURL,
-  getStorage,
-  ref,
-  uploadBytesResumable,
-} from "firebase/storage";
-import { app } from "../firebase";
+import useImageUpload from "../useImageUpload";
 import { useEffect, useState } from "react";
 
 import { useNavigate, useParams } from "react-router-dom";
@@ -15,8 +11,7 @@ import { useSelector } from "react-redux";
 
 export default function UpdatePosts() {
   const [file, setFile] = useState(null);
-  const [imageUploadProgress, setImageUploadProgress] = useState(null);
-  const [imageUploadError, setImageUploadError] = useState(null);
+  const { upload, uploading, imageUploadError } = useImageUpload();
   const [formData, setFormData] = useState({});
   const [publishError, setPublishError] = useState(null);
   const { postId } = useParams();
@@ -25,63 +20,36 @@ export default function UpdatePosts() {
   const { currentUser } = useSelector((state) => state.user);
 
   useEffect(() => {
-    try {
-      const fetchPost = async () => {
-        const res = await fetch(`/api/post/getposts?postId=${postId}`);
+    const controller = new AbortController();
+    async function fetchPost() {
+      setPublishError(null);
+      try {
+        const res = await fetch("/api/post/getposts?postId=" + encodeURIComponent(postId), {
+          signal: controller.signal,
+        });
         const data = await res.json();
-        if (!res.ok) {
-          console.log(data.message);
-          setPublishError(data.message);
+        const post = data.posts?.[0];
+        if (!res.ok || !post || post.userId !== currentUser._id) {
+          setPublishError("This post is unavailable for editing.");
           return;
         }
-        if (res.ok) {
-          setPublishError(null);
-          setFormData(data.posts[0]);
-        }
-      };
-
-      fetchPost();
-    } catch (error) {
-      console.log(error.message);
-    }
-  }, [postId]);
-
-  const handleUpdloadImage = async () => {
-    try {
-      if (!file) {
-        setImageUploadError("Please select an image");
-        return;
+        setFormData({ ...post, content: DOMPurify.sanitize(post.content, { USE_PROFILES: { html: true } }) });
+      } catch {
+        if (!controller.signal.aborted) setPublishError("Unable to load this post.");
       }
-      setImageUploadError(null);
-      const storage = getStorage(app);
-      const fileName = new Date().getTime() + "-" + file.name;
-      const storageRef = ref(storage, fileName);
-      const uploadTask = uploadBytesResumable(storageRef, file);
-      uploadTask.on(
-        "state_changed",
-        (snapshot) => {
-          const progress =
-            (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-          setImageUploadProgress(progress.toFixed(0));
-        },
-        (error) => {
-          setImageUploadError("Image upload failed");
-          setImageUploadProgress(null);
-        },
-        () => {
-          getDownloadURL(uploadTask.snapshot.ref).then((downloadURL) => {
-            setImageUploadProgress(null);
-            setImageUploadError(null);
-            setFormData({ ...formData, image: downloadURL });
-          });
-        }
-      );
-    } catch (error) {
-      setImageUploadError("Image upload failed");
-      setImageUploadProgress(null);
-      console.log(error);
     }
-  };
+    fetchPost();
+    return () => controller.abort();
+  }, [postId, currentUser._id]);
+
+  if (formData._id !== postId) {
+    return publishError ? <p role="alert">{publishError}</p> : <p role="status">Loading post...</p>;
+  }
+
+  const handleUploadImage = () => upload([file], (image) => {
+    setFormData((previous) => ({ ...previous, image }));
+  });
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
@@ -126,6 +94,7 @@ export default function UpdatePosts() {
             value={formData.title}
           />
           <Select
+            value={formData.category || "uncategorized"}
             onChange={(e) =>
               setFormData({ ...formData, category: e.target.value })
             }
@@ -133,29 +102,33 @@ export default function UpdatePosts() {
             <option value="uncategorized">Select a category</option>
             <option value="Buying and selling">Buying and selling</option>
             <option value="Investing strategy">Investing strategy</option>
-            <option value="nextjs">Next.js</option>
+            {formData.category && !["uncategorized", "Buying and selling", "Investing strategy"].includes(formData.category) && (
+              <option value={formData.category}>{formData.category}</option>
+            )}
           </Select>
         </div>
         <div className="flex gap-4 items-center justify-between border-4 border-teal-500 border-dotted p-3">
           <FileInput
             type="file"
-            accept="image/*"
+            disabled={uploading}
+            accept="image/jpeg,image/png,image/webp"
             onChange={(e) => setFile(e.target.files[0])}
           />
           <Button
-            onClick={handleUpdloadImage}
+            disabled={uploading}
+            onClick={handleUploadImage}
             type="button"
             size="sm"
             outline
             className="bg-slate-700 text-black rounded-lg p-3 uppercase hover:opacity-95 disabled:opacity-80"
           >
-            Upload Image
+            {uploading ? "Uploading..." : "Upload Image"}
           </Button>
         </div>
         {imageUploadError && <Alert color="failure">{imageUploadError}</Alert>}
         {formData.image && (
           <img
-            src={formData.image}
+            src={displayImage(formData.image)}
             alt="upload"
             className="w-full h-72 object-cover"
           />
@@ -171,6 +144,7 @@ export default function UpdatePosts() {
           }}
         />
         <Button
+          disabled={uploading}
           type="submit"
           className="bg-slate-700 text-white rounded-lg p-3 uppercase hover:opacity-95 disabled:opacity-80"
         >

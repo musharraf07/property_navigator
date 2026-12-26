@@ -1,6 +1,5 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import OAuth from "../components/OAuth";
 
 export default function SignUp() {
   const [formData, setFormData] = useState({});
@@ -25,7 +24,6 @@ export default function SignUp() {
         body: JSON.stringify(formData),
       });
       const data = await res.json();
-      console.log(data);
       if (data.success === false) {
         setLoading(false);
         setError(data.message);
@@ -49,23 +47,25 @@ export default function SignUp() {
           placeholder="username"
           className="border p-3 rounded-lg"
           id="username"
+          required
           onChange={handleChange}
-          // required
         />
         <input
           type="email"
           placeholder="email"
           className="border p-3 rounded-lg"
           id="email"
-          // required
+          required
           onChange={handleChange}
         />
         <input
           type="password"
-          placeholder="password"
+          placeholder="Password (at least 12 characters)"
           className="border p-3 rounded-lg"
+          minLength={12}
+          autoComplete="new-password"
           id="password"
-          // required
+          required
           onChange={handleChange}
           style={{ backgroundColor: "white" }}
         />
@@ -76,7 +76,6 @@ export default function SignUp() {
         >
           {loading ? "Loading..." : "Sign up"}
         </button>
-        {/* <OAuth /> */}
       </form>
       <div className="flex gap-2 mt-5">
         <p>Have an account?</p>

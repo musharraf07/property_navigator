@@ -1,66 +1,46 @@
 import { Modal, Table, Button } from "flowbite-react";
-import { useEffect, useState } from "react";
+import useDashboardRows from "./useDashboardRows";
+import { useState } from "react";
 import { useSelector } from "react-redux";
-import { Link } from "react-router-dom";
 import { HiOutlineExclamationCircle } from "react-icons/hi";
 import { FaCheck, FaTimes } from "react-icons/fa";
 
 export default function Dashusers() {
   const { currentUser } = useSelector((state) => state.user);
-  const [users, setUsers] = useState([]);
-  const [showMore, setShowMore] = useState(true);
+  const { rows: users, setRows: setUsers, loading, error, setError } =
+    useDashboardRows(`/api/user/getallusers/${currentUser._id}`);
   const [showModal, setShowModal] = useState(false);
   const [userIdToDelete, setuserIdToDelete] = useState("");
 
-  useEffect(() => {
-    const fetchUsers = async () => {
-      try {
-        const res = await fetch(`/api/user/getallusers/${currentUser._id}`);
-        if (res.ok) {
-          const data = await res.json();
-          setUsers(data);
-        } else {
-          console.log("Error:", res.status);
-        }
-      } catch (error) {
-        console.log("Error:", error.message);
-      }
-    };
-
-    if (currentUser.isAdmin) {
-      fetchUsers();
-    }
-  }, [currentUser.isAdmin]);
-
-  console.log(users);
-
   const handleDeleteuser = async () => {
+    setShowModal(false);
     try {
       const res = await fetch(`/api/user/deleteusers/${userIdToDelete}`, {
         method: "DELETE",
       });
-      const data = await res.json();
       if (res.ok) {
         setUsers((prev) => prev.filter((user) => user._id !== userIdToDelete));
-        setShowModal(false);
       } else {
-        console.log(data.message);
+        setError("Could not delete the record. Please try again.");
       }
     } catch (error) {
-      console.log(error.message);
+      setError("Could not delete the record. Please try again.");
     }
   };
   return (
     <div
-      className="table-auto overflow-x-scroll md:mx-auto p-3 
-    scrollbar scrollbar-track-slate-100 
+      className="min-w-0 table-auto overflow-x-auto md:mx-auto p-3
+    scrollbar scrollbar-track-slate-100
     scrollbar-thumb-slate-300 max-w-6xl w-full mx-auto"
     >
       <h1 className="text-3xl font-semibold text-center my-7">User Details</h1>
-      {currentUser.isAdmin && users.length > 0 ? (
+      {error && <p role="alert" className="text-red-700">{error}</p>}
+      {loading ? (
+        <p role="status">Loading...</p>
+      ) : users.length > 0 ? (
         <>
           <Table hoverable className="shadow-md border-collapse">
-            <Table.Head className="bg-gray-700 text-white text-xl">
+            <Table.Head className="bg-gray-700 text-white text-xl [&_th]:bg-gray-700 [&_th]:text-center">
               <Table.HeadCell className="border border-gray-400">
                 Date created
               </Table.HeadCell>
@@ -79,20 +59,20 @@ export default function Dashusers() {
               </Table.HeadCell>
             </Table.Head>
 
-            {users.map((users) => (
-              <Table.Body className="divide-y text-center py-4 text-xl">
-                <Table.Row key={users._id} className="bg-white">
+            {users.map((user) => (
+              <Table.Body key={user._id} className="divide-y text-center py-4 text-xl">
+                <Table.Row className="bg-white">
                   <Table.Cell className="border border-gray-400 whitespace-normal">
                     {new Date(users.createdAt).toLocaleDateString()}
                   </Table.Cell>
                   <Table.Cell className="font-medium text-gray-700 border border-gray-400 whitespace-normal">
-                    {users.username}
+                    {user.username}
                   </Table.Cell>
                   <Table.Cell className="font-medium text-gray-700 border border-gray-400 whitespace-normal">
-                    {users.email}
+                    {user.email}
                   </Table.Cell>
-                  <Table.Cell className="text-center flex justify-center items-center border border-gray-400 pb-6">
-                    {users.isAdmin ? (
+                  <Table.Cell className="text-center border border-gray-400 [&_svg]:mx-auto">
+                    {user.isAdmin ? (
                       <FaCheck className="text-green-500" />
                     ) : (
                       <FaTimes className="text-red-500" />
@@ -103,7 +83,7 @@ export default function Dashusers() {
                     <span
                       onClick={() => {
                         setShowModal(true);
-                        setuserIdToDelete(users._id);
+                        setuserIdToDelete(user._id);
                       }}
                       className="font-medium text-red-500 hover:underline cursor-pointer "
                     >
@@ -117,7 +97,7 @@ export default function Dashusers() {
           </Table>
         </>
       ) : (
-        <p>You have no Users yet!</p>
+        !error && <p>You have no Users yet!</p>
       )}
 
       <Modal
@@ -136,7 +116,7 @@ export default function Dashusers() {
             </h3>
             <div className="flex justify-center gap-4">
               <Button color="failure" onClick={handleDeleteuser}>
-                Yes, I'm sure
+                Yes, I&apos;m sure
               </Button>
               <Button color="gray" onClick={() => setShowModal(false)}>
                 No, cancel

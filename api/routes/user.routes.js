@@ -1,3 +1,4 @@
+import { limit } from "../utils/authLimit.js";
 import express from "express";
 import {
   deleteUser,
@@ -8,16 +9,16 @@ import {
   deleteUserbyAdmin,
   contactus,
 } from "../controllers/user.controller.js";
-import { verifyToken } from "../utils/verifyUser.js";
+import { verifyToken, requireAdmin } from "../utils/verifyUser.js";
 
 const router = express.Router();
-router.post("/update/:id", verifyToken, updateUser);
-router.delete("/delete/:id", verifyToken, deleteUser);
+router.post("/update/:id", verifyToken, limit, updateUser);
+router.delete("/delete/:id", verifyToken, limit, deleteUser);
 router.get("/listings/:id", verifyToken, getUserListings);
 router.get("/:id", verifyToken, getUser);
 
-router.get("/getallusers/:id", verifyToken, getAllUser);
-router.delete("/deleteusers/:id", deleteUserbyAdmin);
+router.get("/getallusers/:id", verifyToken, requireAdmin, getAllUser);
+router.delete("/deleteusers/:id", verifyToken, requireAdmin, deleteUserbyAdmin);
 
 router.post("/contactus", contactus);
 

@@ -4,7 +4,7 @@ import { errorHandler } from "../utils/error.js";
 
 export const createListing = async (req, res, next) => {
   try {
-    const listing = await Listing.create(req.body);
+    const listing = await Listing.create({ ...req.body, userRef: req.user.id });
     return res.status(201).json(listing);
   } catch (error) {
     next(error);
@@ -12,18 +12,9 @@ export const createListing = async (req, res, next) => {
 };
 
 export const deleteListing = async (req, res, next) => {
-  const listing = await Listing.findById(req.params.id);
-
-  if (!listing) {
-    return next(errorHandler(404, "Listing not found!"));
-  }
-
-  if (req.user.id !== listing.userRef) {
-    return next(errorHandler(401, "You can only delete your own listings!"));
-  }
-
   try {
-    await Listing.findByIdAndDelete(req.params.id);
+    const deleted = await Listing.findOneAndDelete({ _id: req.params.id, userRef: req.user.id });
+    if (!deleted) throw errorHandler(404, "Listing unavailable.");
     res.status(200).json("Listing has been deleted!");
   } catch (error) {
     next(error);
@@ -31,20 +22,13 @@ export const deleteListing = async (req, res, next) => {
 };
 
 export const updateListing = async (req, res, next) => {
-  const listing = await Listing.findById(req.params.id);
-  if (!listing) {
-    return next(errorHandler(404, "Listing not found!"));
-  }
-  if (req.user.id !== listing.userRef) {
-    return next(errorHandler(401, "You can only update  your own listings!"));
-  }
-
   try {
-    const updatedListing = await Listing.findByIdAndUpdate(
-      req.params.id,
-      req.body,
+    const updatedListing = await Listing.findOneAndUpdate(
+      { _id: req.params.id, userRef: req.user.id },
+      { $set: { ...req.body, userRef: req.user.id } },
       { new: true }
     );
+    if (!updatedListing) throw errorHandler(404, "Listing unavailable.");
     res.status(200).json(updatedListing);
   } catch (error) {
     next(error);
@@ -90,7 +74,7 @@ export const getListings = async (req, res, next) => {
       type = { $in: ["sale", "rent"] };
     }
 
-    const searchTerm = req.query.searchTerm || "";
+    const searchTerm = String(req.query.searchTerm || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
     const sort = req.query.sort || "createdAt";
 
@@ -105,6 +89,7 @@ export const getListings = async (req, res, next) => {
     })
       .sort({
         [sort]: order,
+        _id: order,
       })
       .limit(limit)
       .skip(startIndex);

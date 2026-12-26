@@ -1,4 +1,6 @@
-import { Button, Spinner } from "flowbite-react";
+import { displayImage } from "../displayImage";
+import DOMPurify from "dompurify";
+import { Spinner } from "flowbite-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
@@ -39,25 +41,23 @@ export default function PostPage() {
       </div>
     );
 
+  if (error || !post) {
+    return <p className="my-7 text-center" role="alert">{error ? "Unable to load this post." : "Post not found."}</p>;
+  }
+
   return (
     <main className="p-3 flex flex-col max-w-6xl mx-auto min-h-screen">
       <h1 className="text-3xl mt-10 p-3 text-center font-serif max-w-2xl mx-auto lg:text-4xl">
         {post && post.title}
       </h1>
       <Link
-        to={`/search?category=${post && post.category}`}
-        className="self-center mt-5"
+        to={`/blogs?category=${encodeURIComponent(post.category)}`}
+        className="self-center bg-slate-700 text-white rounded-lg p-3 uppercase hover:opacity-95"
       >
-        <Button
-          size="sm"
-          outline
-          className="bg-slate-700 text-black rounded-lg p-3 uppercase hover:opacity-95 disabled:opacity-80"
-        >
-          {post && post.category}
-        </Button>
+        {post.category}
       </Link>
       <img
-        src={post && post.image}
+        src={displayImage(post && post.image)}
         alt={post && post.title}
         className="mt-10 p-3 max-h-[600px] w-full object-cover"
       />
@@ -69,7 +69,7 @@ export default function PostPage() {
       </div>
       <div
         className="p-3 max-w-2xl mx-auto w-full post-content"
-        dangerouslySetInnerHTML={{ __html: post && post.content }}
+        dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(post.content, { USE_PROFILES: { html: true } }) }}
       ></div>
     </main>
   );

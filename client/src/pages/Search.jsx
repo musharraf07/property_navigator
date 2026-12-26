@@ -1,74 +1,64 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import ListingItem from "../components/ListingItem";
+function readFilters(search) {
+  const params = new URLSearchParams(search);
+  return {
+    searchTerm: params.get("searchTerm") || "",
+    type: params.get("type") || "all",
+    parking: params.get("parking") === "true",
+    furnished: params.get("furnished") === "true",
+    offer: params.get("offer") === "true",
+    sort: params.get("sort") || "createdAt",
+    order: params.get("order") || "desc",
+  };
+}
+
 export default function Search() {
   const navigate = useNavigate();
+  const { search } = useLocation();
 
-  const [sideBarData, setSideBarData] = useState({
-    searchTerm: "",
-    type: "all",
-    parking: false,
-    furnished: false,
-    offer: false,
-    sort: "created_at",
-    order: "desc",
-  });
-  console.log(sideBarData);
-
-  const [loading, setLoading] = useState(false);
+  const [sideBarData, setSideBarData] = useState(() => readFilters(search));
+  const [loading, setLoading] = useState(true);
   const [listings, setListings] = useState([]);
-  //   console.log(listings);
+  const [error, setError] = useState("");
   const [showMore, setShowMore] = useState(false);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
-    const urlParams = new URLSearchParams(location.search);
-    const searchTermFromUrl = urlParams.get("searchTerm");
-    const typeFromUrl = urlParams.get("type");
-    const parkingFromUrl = urlParams.get("parking");
-    const furnishedFromUrl = urlParams.get("furnished");
-    const offerFromUrl = urlParams.get("offer");
-    const sortFromUrl = urlParams.get("sort");
-    const orderFromUrl = urlParams.get("order");
+    setSideBarData(readFilters(search));
+    setPage(0);
+  }, [search]);
 
-    if (
-      searchTermFromUrl ||
-      typeFromUrl ||
-      parkingFromUrl ||
-      furnishedFromUrl ||
-      offerFromUrl ||
-      sortFromUrl ||
-      orderFromUrl
-    ) {
-      setSideBarData({
-        searchTerm: searchTermFromUrl || "",
-        type: typeFromUrl || "all",
-        parking: parkingFromUrl === "true" ? true : false,
-        furnished: furnishedFromUrl === "true" ? true : false,
-        offer: offerFromUrl === "true" ? true : false,
-        sort: sortFromUrl || "created_at",
-        order: orderFromUrl || "desc",
-      });
-    }
-
-    const fetchListings = async () => {
+  useEffect(() => {
+    const controller = new AbortController();
+    async function fetchListings() {
       setLoading(true);
-      setShowMore(false);
-      const searchQuery = urlParams.toString();
-      const res = await fetch(`/api/listing/get?${searchQuery}`);
-      const data = await res.json();
-      if (data.length > 8) {
-        setShowMore(true);
-      } else {
-        setShowMore(false);
+      setError("");
+      try {
+        const params = new URLSearchParams(search);
+        params.set("limit", "10");
+        params.set("startIndex", page * 9);
+        const res = await fetch("/api/listing/get?" + params, { signal: controller.signal });
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data)) throw new Error();
+        setShowMore(data.length > 9);
+        setListings(previous => [...(page ? previous : []), ...data.slice(0, 9)]);
+      } catch {
+        if (!controller.signal.aborted) {
+          setError("Unable to load listings. Please try again.");
+          if (!page) setListings([]);
+          setShowMore(false);
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
-      setListings(data);
-      setLoading(false);
-    };
-
+    }
     fetchListings();
-  }, [location.search]);
+    return () => controller.abort();
+  }, [search, page]);
 
-  const handelChnage = (e) => {
+  const handleChange = (e) => {
     if (
       e.target.id === "all" ||
       e.target.id === "rent" ||
@@ -94,7 +84,7 @@ export default function Search() {
     }
 
     if (e.target.id === "sort_order") {
-      const sort = e.target.value.split("_")[0] || "created_at";
+      const sort = e.target.value.split("_")[0] || "createdAt";
       const order = e.target.value.split("_")[1] || "desc";
 
       setSideBarData({ ...sideBarData, sort, order });
@@ -115,19 +105,6 @@ export default function Search() {
     const searchQuery = urlParams.toString();
     navigate(`/search?${searchQuery}`);
   };
-  const onShowMoreClick = async () => {
-    const numberOfListings = listings.length;
-    const startIndex = numberOfListings;
-    const urlParams = new URLSearchParams(location.search);
-    urlParams.set("startIndex", startIndex);
-    const searchQuery = urlParams.toString();
-    const res = await fetch(`/api/listing/get?${searchQuery}`);
-    const data = await res.json();
-    if (data.length < 9) {
-      setShowMore(false);
-    }
-    setListings([...listings, ...data]);
-  };
   return (
     <div className="flex flex-col md:flex-row">
       <div className="p-7  border-b-2 md:border-r-2 md:min-h-screen">
@@ -142,7 +119,7 @@ export default function Search() {
               placeholder="Search..."
               className="border rounded-lg p-3 w-full"
               value={sideBarData.searchTerm}
-              onChange={handelChnage}
+              onChange={handleChange}
             />
           </div>
           <div className="flex gap-2 flex-wrap items-center">
@@ -152,7 +129,7 @@ export default function Search() {
                 type="checkbox"
                 id="all"
                 className="w-5"
-                onChange={handelChnage}
+                onChange={handleChange}
                 checked={sideBarData.type === "all"}
               />
               <span>Rent & Sale</span>
@@ -162,7 +139,7 @@ export default function Search() {
                 type="checkbox"
                 id="rent"
                 className="w-5"
-                onChange={handelChnage}
+                onChange={handleChange}
                 checked={sideBarData.type === "rent"}
               />
               <span>Rent</span>
@@ -172,7 +149,7 @@ export default function Search() {
                 type="checkbox"
                 id="sale"
                 className="w-5"
-                onChange={handelChnage}
+                onChange={handleChange}
                 checked={sideBarData.type === "sale"}
               />
               <span>Sale</span>
@@ -182,7 +159,7 @@ export default function Search() {
                 type="checkbox"
                 id="offer"
                 className="w-5"
-                onChange={handelChnage}
+                onChange={handleChange}
                 checked={sideBarData.offer}
               />
               <span>Offer</span>
@@ -195,7 +172,7 @@ export default function Search() {
                 type="checkbox"
                 id="parking"
                 className="w-5"
-                onChange={handelChnage}
+                onChange={handleChange}
                 checked={sideBarData.parking}
               />
               <span>Parking</span>
@@ -205,7 +182,7 @@ export default function Search() {
                 type="checkbox"
                 id="furnished"
                 className="w-5"
-                onChange={handelChnage}
+                onChange={handleChange}
                 checked={sideBarData.furnished}
               />
 
@@ -215,8 +192,8 @@ export default function Search() {
           <div className="flex items-center gap-2">
             <label className="font-semibold">Sort:</label>
             <select
-              onChange={handelChnage}
-              defaultValue={"created_at_desc"}
+              onChange={handleChange}
+              value={sideBarData.sort + "_" + sideBarData.order}
               id="sort_order"
               className="border rounded-lg p-3"
             >
@@ -236,7 +213,8 @@ export default function Search() {
           Listing results:
         </h1>
         <div className="p-7 flex flex-wrap gap-4">
-          {!loading && listings.length === 0 && (
+          {error && <p role="alert">{error}</p>}
+          {!loading && !error && listings.length === 0 && (
             <p className="text-xl text-slate-700">No listing found!</p>
           )}
           {loading && (
@@ -245,15 +223,14 @@ export default function Search() {
             </p>
           )}
 
-          {!loading &&
-            listings &&
+          {(!loading || page > 0) &&
             listings.map((listing) => (
               <ListingItem key={listing._id} listing={listing} />
             ))}
 
-          {showMore && (
+          {showMore && !loading && (
             <button
-              onClick={onShowMoreClick}
+              onClick={() => setPage(page + 1)}
               className="text-green-700 hover:underline p-7 text-center w-full"
             >
               Show more

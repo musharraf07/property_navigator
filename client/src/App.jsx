@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import Home from "./pages/Home";
 import SignIn from "./pages/SignIn";
 import SignUp from "./pages/SignUp";
@@ -41,7 +41,14 @@ export default function App() {
         </Route>
         <Route element={<AdminRoutePrivate />}>
           <Route path="/create-post" element={<CreatePost />} />
+          <Route path="/update-post/:postId" element={<UpdatePosts />} />
         </Route>
+        <Route path="*" element={
+          <main className="text-center my-10">
+            <h1 className="text-2xl font-semibold">Page not found</h1>
+            <Link className="text-blue-800 underline" to="/">Return home</Link>
+          </main>
+        } />
       </Routes>
     </BrowserRouter>
   );

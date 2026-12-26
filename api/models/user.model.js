@@ -12,7 +12,9 @@ const userSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
+    sessionIds: { type: [String], select: false, default: undefined },
     password: {
+      select: false,
       type: String,
       required: true,
     },

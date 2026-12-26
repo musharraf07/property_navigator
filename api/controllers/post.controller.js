@@ -1,13 +1,31 @@
 import Post from "../models/post.model.js";
 import { errorHandler } from "../utils/error.js";
 
+function validateArticle(body) {
+  if (typeof body?.title !== "string" || !body.title.trim())
+    return errorHandler(400, "Enter a blog title.");
+  body.title = body.title.trim();
+  // Quill emits HTML even when the final character is deleted.
+  const html = typeof body.content === "string" ? body.content : "";
+  const text = html.replace(/<[^>]*>/g, "")
+    .replace(/&(?:nbsp|#0*160|#x0*a0);/gi, "")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+  if (!text && !/<img\b[^>]*\bsrc=["'][^"']+["']/i.test(html))
+    return errorHandler(400, "Enter blog content before publishing.");
+}
+
+function publicationError(error) {
+  if (error.code === 11000)
+    return errorHandler(409, "That blog title or link is already in use. Choose a different title.");
+  return error;
+}
+
 export const create = async (req, res, next) => {
   if (!req.user.isAdmin) {
     return next(errorHandler(403, "You are not allowed to create a post"));
   }
-  if (!req.body.title || !req.body.content) {
-    return next(errorHandler(400, "Please provide all required fields"));
-  }
+  const invalid = validateArticle(req.body);
+  if (invalid) return next(invalid);
 
   const slug = req.body.title
     .split(" ")
@@ -23,7 +41,7 @@ export const create = async (req, res, next) => {
     const savedPost = await newPost.save();
     res.status(200).json(savedPost);
   } catch (error) {
-    next(error);
+    next(publicationError(error));
   }
 };
 
@@ -86,8 +104,10 @@ export const deletepost = async (req, res, next) => {
 
 export const updatepost = async (req, res, next) => {
   try {
-    const updatedPost = await Post.findByIdAndUpdate(
-      req.params.postId,
+    const invalid = validateArticle(req.body);
+    if (invalid) return next(invalid);
+    const updatedPost = await Post.findOneAndUpdate(
+      { _id: req.params.postId, userId: req.user.id },
       {
         $set: {
           title: req.body.title,
@@ -96,10 +116,11 @@ export const updatepost = async (req, res, next) => {
           image: req.body.image,
         },
       },
-      { new: true }
+      { new: true, runValidators: true }
     );
+    if (!updatedPost) return next(errorHandler(404, "Post unavailable."));
     res.status(200).json(updatedPost);
   } catch (error) {
-    next(error);
+    next(publicationError(error));
   }
 };

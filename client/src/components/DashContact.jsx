@@ -1,28 +1,12 @@
 import { Modal, Table, Button } from "flowbite-react";
-import { useEffect, useState } from "react";
+import useDashboardRows from "./useDashboardRows";
+import { useState } from "react";
 
 export default function ContactDetails() {
-  const [contactDetails, setContactDetails] = useState([]);
+  const { rows: contactDetails, setRows: setContactDetails, loading, error, setError } =
+    useDashboardRows("/api/listing/getcontacts", "data");
   const [showModal, setShowModal] = useState(false);
   const [contactIdToDelete, setContactIdToDelete] = useState("");
-
-  useEffect(() => {
-    const fetchContactDetails = async () => {
-      try {
-        const res = await fetch(`/api/listing/getcontacts`);
-        if (res.ok) {
-          const data = await res.json();
-          setContactDetails(data.data); // Assuming the data is in the format { success: true, data: [...] }
-        } else {
-          console.error("Error:", res.status);
-        }
-      } catch (error) {
-        console.error("Error:", error.message);
-      }
-    };
-
-    fetchContactDetails();
-  }, []);
 
   const handleDeleteContact = async () => {
     setShowModal(false);
@@ -38,26 +22,28 @@ export default function ContactDetails() {
           prev.filter((contact) => contact._id !== contactIdToDelete)
         );
       } else {
-        const data = await res.json();
-        console.error("Error:", data.message);
+        setError("Could not delete the record. Please try again.");
       }
     } catch (error) {
-      console.error("Error:", error.message);
+      setError("Could not delete the record. Please try again.");
     }
   };
 
   return (
     <div
-      className="ptable-auto overflow-x-scroll md:mx-auto p-3 
-    scrollbar scrollbar-track-slate-100 
+      className="min-w-0 table-auto overflow-x-auto md:mx-auto p-3
+    scrollbar scrollbar-track-slate-100
     scrollbar-thumb-slate-300 max-w-4xl w-full mx-auto"
     >
       <h1 className="text-3xl font-semibold text-center my-7">
         Contact Details
       </h1>
-      {contactDetails.length > 0 ? (
+      {error && <p role="alert" className="text-red-700">{error}</p>}
+      {loading ? (
+        <p role="status">Loading...</p>
+      ) : contactDetails.length > 0 ? (
         <Table hoverable className="shadow-md border border-gray-300">
-          <Table.Head className="bg-gray-700 text-white text-xl">
+          <Table.Head className="bg-gray-700 text-white text-xl [&_th]:bg-gray-700 [&_th]:text-center">
             <Table.HeadCell className="border border-gray-400 px-4 py-2">
               Date
             </Table.HeadCell>
@@ -105,7 +91,7 @@ export default function ContactDetails() {
           </Table.Body>
         </Table>
       ) : (
-        <p>No contact details available.</p>
+        !error && <p>No contact details available.</p>
       )}
       <Modal
         show={showModal}
@@ -122,7 +108,7 @@ export default function ContactDetails() {
             </h3>
             <div className="flex justify-center gap-4">
               <Button color="failure" onClick={handleDeleteContact}>
-                Yes, I'm sure
+                Yes, I&apos;m sure
               </Button>
               <Button color="gray" onClick={() => setShowModal(false)}>
                 No, cancel
